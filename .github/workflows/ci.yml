@@ -1,0 +1,36 @@
+name: Workspace CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required docs exist and are non-empty
+        run: |
+          for file in AGENTS.md SKILLS.md PROMPT.md PRD.md ARCHITECTURE.md ROADMAP.md PROVIDER_MATRIX.md DECISIONS.md; do
+            if [ ! -s "$file" ]; then
+              echo "MISSING OR EMPTY: $file"
+              exit 1
+            fi
+            echo "OK: $file"
+          done
+
+      - name: Basic secret leak check
+        run: |
+          if git ls-files | grep -Eq '(^\.env$|\.env\.)' && ! git ls-files | grep -qx '.env.example'; then
+            echo "ERROR: .env file is tracked in git!"
+            exit 1
+          fi
+          if git grep -nE '(ghp_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})' -- ':!.github/workflows/ci.yml'; then
+            echo "ERROR: Potential hardcoded API key or token found!"
+            exit 1
+          fi
+          echo "No obvious secrets detected."
