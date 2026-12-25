@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Board</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --card: #ffffff;
+        --text: #162032;
+        --muted: #5a6a82;
+        --accent: #2563eb;
+        --border: #dce4f0;
+        --pass: #15803d;
+        --fail: #b91c1c;
+        --pending: #a16207;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 16px;
+      }
+      header {
+        max-width: 720px;
+        margin: 0 auto 16px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 1.4rem;
+      }
+      .subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      #projects {
+        max-width: 720px;
+        margin: 0 auto;
+        display: grid;
+        gap: 12px;
+      }
+      .card {
+        display: block;
+        text-decoration: none;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 16px;
+      }
+      .card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .repo-name {
+        font-weight: 700;
+        color: var(--accent);
+        word-break: break-word;
+      }
+      .badge {
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #eef2ff;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .badge.pass { background: #dcfce7; color: var(--pass); }
+      .badge.fail { background: #fee2e2; color: var(--fail); }
+      .badge.pending { background: #fef9c3; color: var(--pending); }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      .message {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px;
+        border-radius: 12px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Project Board</h1>
+      <p class="subtitle">Phone-only GitHub workspace</p>
+    </header>
+    <main id="projects">
+      <div class="message">Loading connected repos...</div>
+    </main>
+
+    <script>
+      async function apiGet(path, params = {}) {
+        const qs = new URLSearchParams({ path, ...params });
+        const res = await fetch(`/api/github?${qs}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
+      }
+
+      function ciLabel(checkRuns) {
+        const runs = checkRuns?.check_runs || [];
+        if (!runs.length) return { text: "CI: none", cls: "" };
+        if (runs.some((r) => r.conclusion === "failure")) {
+          return { text: "CI: fail", cls: "fail" };
+        }
+        if (runs.some((r) => r.status !== "completed")) {
+          return { text: "CI: pending", cls: "pending" };
+        }
+        if (runs.every((r) => r.conclusion === "success")) {
+          return { text: "CI: pass", cls: "pass" };
+        }
+        return { text: "CI: none", cls: "" };
+      }
+
+      async function loadProjects() {
+        const container = document.getElementById("projects");
+        try {
+          const cfgRes = await fetch("/config/projects.json");
+          const repos = await cfgRes.json();
+
+          if (!Array.isArray(repos) || repos.length === 0) {
+            container.innerHTML =
+              '<div class="message">No repos connected. Add repo names in <code>config/projects.json</code>.</div>';
+            return;
+          }
+
+          const cards = await Promise.all(
+            repos.map(async (repo) => {
+              const [meta, prs, issues] = await Promise.all([
+                apiGet(`/repos/${repo}`),
+                apiGet(`/repos/${repo}/pulls`, { state: "open" }),
+                apiGet(`/repos/${repo}/issues`, { state: "open" }),
+              ]);
+
+              const openIssues = issues.filter((i) => !i.pull_request);
+              const defaultBranch = meta.default_branch || "main";
+              const checks = await apiGet(
+                `/repos/${repo}/commits/${encodeURIComponent(defaultBranch)}/check-runs`
+              );
+              const ci = ciLabel(checks);
+
+              return `
+                <a class="card" href="progress.html?repo=${encodeURIComponent(repo)}">
+                  <div class="card-top">
+                    <span class="repo-name">${repo}</span>
+                    <span class="badge ${ci.cls}">${ci.text}</span>
+                  </div>
+                  <div class="meta">
+                    <span>Branch: ${defaultBranch}</span>
+                    <span>Open PRs: ${prs.length}</span>
+                    <span>Open issues: ${openIssues.length}</span>
+                  </div>
+                </a>
+              `;
+            })
+          );
+
+          container.innerHTML = cards.join("");
+        } catch (err) {
+          container.innerHTML = `<div class="message">Unable to load repos (${err.message}). If you are viewing this before Vercel deploy, /api/github is not active yet.</div>`;
+        }
+      }
+
+      loadProjects();
+    </script>
+  </body>
+</html>
