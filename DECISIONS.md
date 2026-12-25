@@ -11,3 +11,13 @@
 ## ADR-003: Exclude cmux and Anthropic Rattle from MVP
 - **Decision:** Do not include `cmux` or `Rattle` in the core stack.
 - **Why:** `cmux` targets macOS; `Rattle` is an early research preview with heavy requirements unsuitable for a lightweight free MVP.
+
+## ADR-004: Phase 2 Tooling Evaluation (Defer / Exclude / Adopt)
+- **Decision:**
+  - **Optional / defer from repo root:** `INK-Q/agy-fast` (MIT, Node `>=20`, zero runtime deps, supports `--project` install into `<repo>/.agents/plugins/agy-fast`). Deferred because it is a local stdio MCP server + `SessionStart` hook (not hosted cloud MCP for Antigravity Mobile Remote Agents), adds `~11.5 KB` (~3k tokens) always-on context overhead, and `apply_edits` bypasses native per-step inline diff cards (hurting phone diff review unless restricted to read-only `--tools`).
+  - **Adopt methodology only:** `vercel-labs/skills` (`find-skills`) safety criteria — verify source reputation, stars (`>=100`), installs (`1K+`), inspect `SKILL.md`, and **never** use `-y` blind installs.
+  - **Defer:** `1jehuang/jcode` (Rust harness optimized for heavy parallel multi-agent workflows; conflicts with Redmi 14C limits and serialized single-agent quota rule).
+  - **Defer:** `google-research/harness2` (recursive `Propose–Probe–Compose` harnessing framework; multiplies LLM calls/quota beyond free-tier MVP needs).
+  - **Exclude (do not install):** `SnailSploit/Claude-Red` (offensive security / red-team `SKILL.md` library — SQLi, shellcode, EDR evasion, exploit dev; out of scope for this public general-purpose dev workspace).
+- **Workflow rule:** Single-agent `branch -> CI verify -> PR with real output -> human approval` (no swarms, no direct pushes/merges to `main`).
+
