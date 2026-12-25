@@ -20,3 +20,15 @@
 - **Tester:** Runs unit/integration checks (or Playwright in GitHub Actions) and reports real logs.
 - **Reviewer:** Audits diffs for bugs, leaked secrets, mobile usability, and unnecessary bloat.
 - **Release Assistant:** Prepares release notes, changelog updates, and PR summaries. Waits for explicit user approval before merge/publish.
+
+## Phone-Only Stack
+
+Everything runs from a Redmi 14C without a PC:
+
+- **Google Antigravity Mobile (Remote Agents):** cloud execution, repo edits, and PRs.
+- **GitHub Mobile:** reviewing PRs, reading CI results, and approving merges.
+- **GitHub Actions (`Workspace CI`):** automated checks and tests on every PR.
+- **Claude and ChatGPT apps:** manual planning and handoffs.
+
+Termux is not required. It is optional, and no workflow depends on it.
+
