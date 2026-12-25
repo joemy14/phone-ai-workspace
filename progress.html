@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Repo Progress</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --card: #ffffff;
+        --text: #162032;
+        --muted: #5a6a82;
+        --accent: #2563eb;
+        --border: #dce4f0;
+        --pass: #15803d;
+        --fail: #b91c1c;
+        --pending: #a16207;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 16px;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        font-size: 0.9rem;
+      }
+      .nav a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 1.3rem;
+        word-break: break-word;
+      }
+      .subtitle {
+        margin: 0 0 16px;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+      section {
+        margin-bottom: 18px;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 0 0 8px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 8px;
+      }
+      .card a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .meta {
+        margin-top: 6px;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .badge {
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #eef2ff;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .badge.pass { background: #dcfce7; color: var(--pass); }
+      .badge.fail { background: #fee2e2; color: var(--fail); }
+      .badge.pending { background: #fef9c3; color: var(--pending); }
+      .empty {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="nav">
+        <a href="index.html">← Projects</a>
+        <a id="promptLink" href="prompts.html">Prompt Builder →</a>
+      </div>
+      <h1 id="repoTitle">Loading...</h1>
+      <p class="subtitle" id="repoSub"></p>
+      <div id="content">
+        <div class="card empty">Loading repo progress...</div>
+      </div>
+    </div>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const repo = params.get("repo") || "";
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      async function apiGet(path, extra = {}) {
+        const qs = new URLSearchParams({ path, ...extra });
+        const res = await fetch(`/api/github?${qs}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      }
+
+      function ciLabel(checkRuns) {
+        const runs = checkRuns?.check_runs || [];
+        if (!runs.length) return { text: "none", cls: "" };
+        if (runs.some((r) => r.conclusion === "failure")) {
+          return { text: "fail", cls: "fail" };
+        }
+        if (runs.some((r) => r.status !== "completed")) {
+          return { text: "pending", cls: "pending" };
+        }
+        if (runs.every((r) => r.conclusion === "success")) {
+          return { text: "pass", cls: "pass" };
+        }
+        return { text: "none", cls: "" };
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return "";
+        return new Date(iso).toLocaleDateString();
+      }
+
+      async function loadProgress() {
+        const titleEl = document.getElementById("repoTitle");
+        const subEl = document.getElementById("repoSub");
+        const contentEl = document.getElementById("content");
+        const promptLink = document.getElementById("promptLink");
+
+        if (!repo) {
+          titleEl.textContent = "No repo selected";
+          contentEl.innerHTML =
+            '<div class="card empty">Go back and tap a repo card.</div>';
+          return;
+        }
+
+        titleEl.textContent = repo;
+        subEl.textContent = "Open PRs, issues, merged PRs, and latest checkpoint";
+        promptLink.href = `prompts.html?repo=${encodeURIComponent(repo)}`;
+
+        try {
+          const [openPrs, closedPrs, issues] = await Promise.all([
+            apiGet(`/repos/${repo}/pulls`, { state: "open" }),
+            apiGet(`/repos/${repo}/pulls`, { state: "closed", per_page: "10" }),
+            apiGet(`/repos/${repo}/issues`, { state: "open" }),
+          ]);
+
+          const prCards = await Promise.all(
+            openPrs.map(async (pr) => {
+              let ci = { text: "none", cls: "" };
+              try {
+                const checks = await apiGet(
+                  `/repos/${repo}/commits/${encodeURIComponent(pr.head.sha)}/check-runs`
+                );
+                ci = ciLabel(checks);
+              } catch {}
+              return `
+                <div class="card">
+                  <div class="row">
+                    <a href="${escapeHtml(pr.html_url)}" target="_blank" rel="noreferrer">${escapeHtml(pr.title)}</a>
+                    <span class="badge ${ci.cls}">CI: ${ci.text}</span>
+                  </div>
+                  <div class="meta">Branch: ${escapeHtml(pr.head.ref)} · Updated ${fmtDate(pr.updated_at)}</div>
+                </div>
+              `;
+            })
+          );
+
+          const openIssues = issues.filter((i) => !i.pull_request);
+          const issueCards = openIssues.map((i) => {
+            const labels = (i.labels || []).map((l) => l.name).join(", ");
+            return `
+              <div class="card">
+                <a href="${escapeHtml(i.html_url)}" target="_blank" rel="noreferrer">${escapeHtml(i.title)}</a>
+                <div class="meta">${labels ? `Labels: ${escapeHtml(labels)} · ` : ""}Updated ${fmtDate(i.updated_at)}</div>
+              </div>
+            `;
+          });
+
+          const mergedPrs = closedPrs
+            .filter((p) => p.merged_at)
+            .slice(0, 5)
+            .map(
+              (p) => `
+              <div class="card">
+                <a href="${escapeHtml(p.html_url)}" target="_blank" rel="noreferrer">${escapeHtml(p.title)}</a>
+                <div class="meta">Merged ${fmtDate(p.merged_at)}</div>
+              </div>
+            `
+            );
+
+          let checkpointHtml =
+            '<div class="card empty">No checkpoint file found in <code>docs/checkpoints/</code>.</div>';
+          try {
+            const files = await apiGet(`/repos/${repo}/contents/docs/checkpoints`);
+            const mdFiles = Array.isArray(files)
+              ? files.filter((f) => f.name.endsWith(".md"))
+              : [];
+            if (mdFiles.length) {
+              const latest = mdFiles[mdFiles.length - 1];
+              const fileData = await apiGet(
+                `/repos/${repo}/contents/${latest.path}`
+              );
+              const text = atob((fileData.content || "").replace(/\s/g, ""));
+              const statusLine = (text.match(/Status:.*/i) || [""])[0];
+              const turnsLine = (text.match(/Turns Used:.*/i) || [""])[0];
+              checkpointHtml = `
+                <div class="card">
+                  <a href="${escapeHtml(latest.html_url)}" target="_blank" rel="noreferrer">${escapeHtml(latest.name)}</a>
+                  <div class="meta">${escapeHtml(statusLine)} ${escapeHtml(turnsLine)}</div>
+                </div>
+              `;
+            }
+          } catch {}
+
+          contentEl.innerHTML = `
+            <section>
+              <h2>Latest Checkpoint</h2>
+              ${checkpointHtml}
+            </section>
+            <section>
+              <h2>Open PRs (${openPrs.length})</h2>
+              ${prCards.length ? prCards.join("") : '<div class="card empty">No open PRs.</div>'}
+            </section>
+            <section>
+              <h2>Open Issues (${openIssues.length})</h2>
+              ${issueCards.length ? issueCards.join("") : '<div class="card empty">No open issues.</div>'}
+            </section>
+            <section>
+              <h2>Recent Merged PRs</h2>
+              ${mergedPrs.length ? mergedPrs.join("") : '<div class="card empty">No merged PRs yet.</div>'}
+            </section>
+          `;
+        } catch (err) {
+          contentEl.innerHTML = `<div class="card empty">Unable to load repo progress (${escapeHtml(err.message)}).</div>`;
+        }
+      }
+
+      loadProgress();
+    </script>
+  </body>
+</html>
