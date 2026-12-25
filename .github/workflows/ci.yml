@@ -15,7 +15,7 @@ jobs:
 
       - name: Verify required docs exist and are non-empty
         run: |
-          for file in AGENTS.md SKILLS.md PROMPT.md PRD.md ARCHITECTURE.md ROADMAP.md PROVIDER_MATRIX.md DECISIONS.md; do
+          for file in AGENTS.md SKILLS.md PROMPT.md PRD.md ARCHITECTURE.md ROADMAP.md PROVIDER_MATRIX.md DECISIONS.md .github/PULL_REQUEST_TEMPLATE.md .agents/skills/requesting-code-review/SKILL.md .agents/skills/requesting-code-review/code-reviewer.md .agents/skills/verification-before-completion/SKILL.md .agents/skills/changelog-generator/SKILL.md; do
             if [ ! -s "$file" ]; then
               echo "MISSING OR EMPTY: $file"
               exit 1
@@ -25,12 +25,13 @@ jobs:
 
       - name: Basic secret leak check
         run: |
-          if git ls-files | grep -Eq '(^\.env$|\.env\.)' && ! git ls-files | grep -qx '.env.example'; then
+          if git ls-files | grep -vx '.env.example' | grep -Eq '(^\.env$|\.env\.)'; then
             echo "ERROR: .env file is tracked in git!"
             exit 1
           fi
-          if git grep -nE '(ghp_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})' -- ':!.github/workflows/ci.yml'; then
+          if git grep -nE '(ghp_[A-Za-z0-9]{20,}|sk-or-v1-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9]{20,})' -- ':!.github/workflows/ci.yml'; then
             echo "ERROR: Potential hardcoded API key or token found!"
             exit 1
           fi
           echo "No obvious secrets detected."
+
