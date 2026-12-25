@@ -21,3 +21,15 @@
   - **Exclude (do not install):** `SnailSploit/Claude-Red` (offensive security / red-team `SKILL.md` library — SQLi, shellcode, EDR evasion, exploit dev; out of scope for this public general-purpose dev workspace).
 - **Workflow rule:** Single-agent `branch -> CI verify -> PR with real output -> human approval` (no swarms, no direct pushes/merges to `main`).
 
+## ADR-006 — Remove Termux as a Required Tool; Defer T3 Code and CLI Account Pooling
+
+- **Date:** 2026-12-26
+- **Status:** Accepted
+- **Context:** Termux added too much maintenance overhead on the Redmi 14C. Google Antigravity Remote and GitHub Actions already cover cloud execution and automated testing.
+- **Decision:** Remove Termux as a required tool. Our supported stack is Antigravity Mobile, GitHub Mobile, GitHub Actions CI, and the free Claude/ChatGPT apps for manual planning and handoffs.
+- **Deferred:**
+  - **T3 Code (`pingdotgg/t3code`):** requires a host computer running local agent CLIs, so it doesn't fit a phone-only setup.
+  - **CLI account pooling (Claude Code / Codex):** Claude Code has no free tier, and Codex CLI/heavy workflows require paid plans.
+- **Consequences:** No local shell required on the phone. All automated checks run in `Workspace CI` or Antigravity Remote.
+
+
