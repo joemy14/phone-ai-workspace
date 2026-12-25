@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prompt Builder</title>
+    <style>
+      :root {
+        --bg: #f4f7fb;
+        --card: #ffffff;
+        --text: #162032;
+        --muted: #5a6a82;
+        --accent: #2563eb;
+        --border: #dce4f0;
+        --fail: #b91c1c;
+        --pass: #15803d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        padding: 16px;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .nav {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        font-size: 0.9rem;
+      }
+      .nav a {
+        color: var(--accent);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 1.3rem;
+      }
+      .subtitle {
+        margin: 0 0 16px;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      label {
+        display: block;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      select,
+      button,
+      textarea {
+        width: 100%;
+        font: inherit;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        padding: 10px 12px;
+        background: #fff;
+        color: var(--text);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      button {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #eef2ff;
+        color: var(--accent);
+        margin-top: 8px;
+      }
+      textarea {
+        min-height: 260px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.82rem;
+        line-height: 1.45;
+      }
+      .error {
+        color: var(--fail);
+        font-size: 0.88rem;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+      .ok {
+        color: var(--pass);
+        font-size: 0.85rem;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="nav">
+        <a id="backLink" href="index.html">← Back</a>
+      </div>
+      <h1>Prompt Builder</h1>
+      <p class="subtitle" id="repoLabel">Select a repo, AI, and purpose.</p>
+
+      <div class="card">
+        <div class="grid">
+          <div>
+            <label for="aiSelect">AI</label>
+            <select id="aiSelect">
+              <option value="Claude">Claude</option>
+              <option value="Gemini">Gemini</option>
+              <option value="ChatGPT">ChatGPT</option>
+            </select>
+          </div>
+          <div>
+            <label for="purposeSelect">Purpose</label>
+            <select id="purposeSelect">
+              <option value="Plan">Plan</option>
+              <option value="Build">Build</option>
+              <option value="Review">Review</option>
+              <option value="Handoff">Handoff</option>
+            </select>
+          </div>
+        </div>
+        <button id="buildBtn" type="button">Build Prompt</button>
+      </div>
+
+      <div class="card">
+        <div id="statusMsg"></div>
+        <label for="output">Generated prompt</label>
+        <textarea id="output" readonly placeholder="Tap Build Prompt to assemble a copy-ready prompt."></textarea>
+        <button id="copyBtn" class="secondary" type="button">Copy Prompt</button>
+        <div id="copyMsg" class="ok"></div>
+      </div>
+    </div>
+
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const repo = params.get("repo") || "joemy14/phone-ai-workspace";
+
+      document.getElementById("repoLabel").textContent = `Repo: ${repo}`;
+      document.getElementById("backLink").href = `progress.html?repo=${encodeURIComponent(repo)}`;
+
+      const PREAMBLES = {
+        Plan: "Act as a careful planner. Propose one small, scoped step with clear acceptance criteria.",
+        Build: "Act as a careful builder. Make only the smallest change needed for one branch and one PR.",
+        Review: "Act as a strict code reviewer. Flag bugs, missing tests, security issues, and unverified claims.",
+        Handoff: "Act as a concise handoff writer. Summarize exact repo state, blockers, and the single next action.",
+      };
+
+      const SECRET_PATTERNS = [
+        /ghp_[A-Za-z0-9]{20,}/,
+        /github_pat_[A-Za-z0-9_]{20,}/,
+        /AKIA[0-9A-Z]{16}/,
+        /sk-[A-Za-z0-9_-]{20,}/,
+        /AIza[0-9A-Za-z\-_]{20,}/,
+        /(?:key|token|secret)\s*[:=]\s*['"]?[A-Za-z0-9+/=_-]{20,}/i,
+      ];
+
+      function findSecret(text) {
+                return SECRET_PATTERNS.some((re) => re.test(text));
+      }
+
+      async function apiGet(path, extra = {}) {
+        const qs = new URLSearchParams({ path, ...extra });
+        const res = await fetch(`/api/github?${qs}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      }
+
+      function decodeBase64(b64) {
+        return atob((b64 || "").replace(/\s/g, ""));
+      }
+
+      async function buildPrompt() {
+        const ai = document.getElementById("aiSelect").value;
+        const purpose = document.getElementById("purposeSelect").value;
+        const statusMsg = document.getElementById("statusMsg");
+        const output = document.getElementById("output");
+        const copyMsg = document.getElementById("copyMsg");
+
+        statusMsg.className = "";
+        statusMsg.textContent = "Loading repo files...";
+        copyMsg.textContent = "";
+        output.value = "";
+
+        try {
+          let promptMd = "";
+          try {
+            const p = await apiGet(`/repos/${repo}/contents/PROMPT.md`);
+            promptMd = decodeBase64(p.content).slice(0, 4000);
+          } catch {
+            promptMd = "(No PROMPT.md found on default branch.)";
+          }
+
+          let checkpointText = "(No checkpoint file found in docs/checkpoints/.)";
+          try {
+            const files = await apiGet(`/repos/${repo}/contents/docs/checkpoints`);
+            const mdFiles = Array.isArray(files)
+              ? files.filter((f) => f.name.endsWith(".md"))
+              : [];
+            if (mdFiles.length) {
+              const latest = mdFiles[mdFiles.length - 1];
+              const c = await apiGet(`/repos/${repo}/contents/${latest.path}`);
+              checkpointText = decodeBase64(c.content);
+            }
+          } catch {}
+
+          const [prs, issues] = await Promise.all([
+            apiGet(`/repos/${repo}/pulls`, { state: "open" }),
+            apiGet(`/repos/${repo}/issues`, { state: "open" }),
+          ]);
+
+          const prTitles = prs.slice(0, 10).map((p) => `- #${p.number}: ${p.title}`);
+          const issueTitles = issues
+            .filter((i) => !i.pull_request)
+            .slice(0, 10)
+            .map((i) => `- #${i.number}: ${i.title}`);
+
+          const assembled = [
+            `# ${ai} — ${purpose} Prompt (${repo})`,
+            "",
+            PREAMBLES[purpose] || "",
+            "",
+            "## Repo PROMPT.md (first 4,000 chars)",
+            promptMd,
+            "",
+            "## Latest Checkpoint",
+            checkpointText,
+            "",
+            "## Open PRs (max 10)",
+            prTitles.length ? prTitles.join("\n") : "- None",
+            "",
+            "## Open Issues (max 10)",
+            issueTitles.length ? issueTitles.join("\n") : "- None",
+            "",
+            "---",
+            "Do one step. Report real command output. Do not claim tests passed without output.",
+          ].join("\n");
+
+          if (findSecret(assembled)) {
+            statusMsg.className = "error";
+            statusMsg.textContent =
+              "Refused to output: assembled prompt contains a secret-like string.";
+            return;
+          }
+
+          output.value = assembled;
+          statusMsg.textContent = "";
+        } catch (err) {
+                    statusMsg.className = "error";
+          statusMsg.textContent = `Unable to build prompt (${err.message}).`;
+        }
+      }
+
+      document.getElementById("buildBtn").addEventListener("click", buildPrompt);
+      document.getElementById("copyBtn").addEventListener("click", async () => {
+        const text = document.getElementById("output").value;
+        const copyMsg = document.getElementById("copyMsg");
+        if (!text) return;
+        await navigator.clipboard.writeText(text);
+        copyMsg.textContent = "Copied to clipboard.";
+      });
+    </script>
+  </body>
+</html>
+
+
