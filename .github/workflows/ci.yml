@@ -39,3 +39,11 @@ jobs:
         run: python3 -m unittest discover -s tests -v
 
 
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run API proxy tests
+        run: node --test tests/test_api_github.mjs
