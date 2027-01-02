@@ -31,3 +31,35 @@ Completed:
 - <step, with real command output or PR link>
 Blocker / Next Step:
 - <exact next action>
+```
+
+## Reusable Loop Templates (Single-Agent, Quota-Safe)
+
+### Template A: Fix CI Until Green (PR Babysitter)
+- **Trigger:** Failing check on an open `feat/<name>` PR.
+- **Scope:** Minimal fix for the failing check only (no unrelated refactors).
+- **Verification:** Re-run the failing test locally (`python3 -m unittest discover -s tests -v` or `node --test tests/test_api_github.mjs`) and confirm `Workspace CI` passes after push.
+- **Self-correction:** Read the exact failure log, fix root cause, re-verify.
+- **Max turns:** **3 repair iterations** (or **2 consecutive identical failures**).
+- **Escalation:** Stop and write a `CHECKPOINT:` with the last exit code and failing log snippet.
+
+### Template B: De-Sloppify Pre-PR Pass
+- **Trigger:** Feature work complete on `feat/<name>`, before opening a PR.
+- **Scope:** Diff-only review (`git diff origin/main...HEAD`).
+- **Verification:** Remove debug prints, dead code, unused imports, and unrequested edits; re-run tests if any code line changed.
+- **Max turns:** **2 passes**.
+- **Escalation:** If cleanup surfaces a broader bug, stop and log it in a `CHECKPOINT:` or follow-up issue rather than expanding the PR.
+
+### Template C: Compounding Graph (Rule → Guard)
+- **Trigger:** Same mistake appears twice across runs.
+- **Scope:** One small rule update in `AGENTS.md` + one automated check in `.github/workflows/ci.yml` or `tests/`.
+- **Verification:** Confirm the new check fails on the bad pattern and passes on `main`.
+- **Max turns:** **2 passes**.
+- **Escalation:** Stop and open a draft PR for owner review.
+
+## Harness Guardrails (Policy-Only, No Local Daemons)
+- **`runaway-guard` pattern:** Hard cap of 5 turns per run (3 for CI repair), stop after 2 consecutive identical failures, never retry infinitely on HTTP `429`/`402`.
+- **`claim-check` pattern:** Never claim tests pass or CI is green without fresh command output in the same turn/PR.
+- **`rules-to-guards` pattern:** Promote repeated `AGENTS.md` mistakes into automated `Workspace CI` or unit-test checks.
+- **`loop-design-check` & `verification-loop` (from `affaan-m/ECC`):** Define a machine-decidable exit condition, boundary rules, and retry cap before starting a loop.
+

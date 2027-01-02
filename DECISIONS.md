@@ -32,4 +32,15 @@
   - **CLI account pooling (Claude Code / Codex):** Claude Code has no free tier, and Codex CLI/heavy workflows require paid plans.
 - **Consequences:** No local shell required on the phone. All automated checks run in `Workspace CI` or Antigravity Remote.
 
-
+## ADR-007: Phase 3 Bounded Loops & Selective Harness Patterns
+- **Date:** 2027-01-02
+- **Status:** Accepted (pending PR review)
+- **Context:** Boris Cherny's loop/graph approach shifts work from one-off prompting to bounded, self-verifying loops that compound mistakes into durable rules. Full external catalogs (`affaan-m/ECC`) and local transcript-hook daemons (`RyanAlberts/best-of-Agent-Harnesses`) add heavy overhead unsuitable for a phone-only, free-tier setup.
+- **Decision:**
+  - **Adopt Markdown patterns only** in `LOOPS.md`:
+    - From `affaan-m/ECC`: `loop-design-check` (machine-decidable exit criteria + retry cap) and `verification-loop` (build/test/security/diff gates).
+    - From `cobusgreyling/loop-engineering` & `serenakeyitan/awesome-agent-loops`: Template A (`Fix CI Until Green / PR Babysitter`, max 3 turns) and Template B (`De-Sloppify` pre-PR pass, max 2 turns).
+    - From `RyanAlberts/best-of-Agent-Harnesses`: policy equivalents of `runaway-guard`, `claim-check`, and `rules-to-guards` (Template C).
+  - **Do not import** ECC's full agent/skill catalog or install local hook/CLI daemons.
+  - **Separate PR:** Keep the `actions/checkout@v4` Node 20 deprecation bump in its own small PR after this one.
+- **Note on ADR numbering:** Uses `ADR-007` to avoid conflicting with existing `ADR-006` on `main`.
